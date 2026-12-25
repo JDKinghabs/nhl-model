@@ -134,7 +134,7 @@ def season_order():
     return normal + odd + ([current] if current in seasons and current not in flagged else [])
 
 
-def game_queue(done_ids, season_filter=None):
+def game_queue(done_ids, season_filter=None, from_season=None, regular_only=False):
     """Games still to download, in download order: per season, regular season then playoffs, by date."""
     connection = sqlite3.connect(NHL_DB)
     games = pd.read_sql_query(
@@ -146,6 +146,10 @@ def game_queue(done_ids, season_filter=None):
     games = games.sort_values(["order", "game_type", "game_date", "game_id"])
     if season_filter:
         games = games[games["season_id"] == int(season_filter)]
+    if from_season:
+        games = games[games["season_id"] >= int(from_season)]
+    if regular_only:
+        games = games[games["game_type"] == 2]
     return games[~games["game_id"].isin(done_ids)]
 
 
@@ -248,6 +252,9 @@ def main():
     parser.add_argument("--limit", type=int, help="stop after this many games (a test)")
     parser.add_argument("--status", action="store_true", help="show progress and exit")
     parser.add_argument("--season", help="only this season id, e.g. 20232024")
+    parser.add_argument("--from-season", help="only this season id and later, e.g. 20212022")
+    parser.add_argument("--regular-only", action="store_true", help="skip the playoffs")
+    parser.add_argument("--max-minutes", type=float, help="stop cleanly after this many minutes; the next run carries on")
     parser.add_argument("--allow-sleep", action="store_true", help="do not ask Windows to stay awake")
     args = parser.parse_args()
     if args.status:
@@ -259,7 +266,7 @@ def main():
         return 1
     connection = open_db()
     done = {r[0] for r in connection.execute("SELECT game_id FROM pbp_games WHERE status IN ('ok', 'not_found')")}
-    queue = game_queue(done, args.season)
+    queue = game_queue(done, args.season, args.from_season, args.regular_only)
     total_plan = len(queue) + len(done)
     if STOP_FILE.exists():
         STOP_FILE.unlink()                            # an old stop request should not stop a fresh start
@@ -274,6 +281,9 @@ def main():
             log("STOP file found: stopping cleanly.")
             break
         if args.limit and saved + missing >= args.limit:
+            break
+        if args.max_minutes and time.time() - started > args.max_minutes * 60:
+            log("Time limit reached: stopping cleanly.")
             break
         row = {"game_id": game.game_id, "season_id": game.season_id, "game_type": game.game_type, "game_date": game.game_date,
                "home_team_id": game.home_team_id, "away_team_id": game.away_team_id}
