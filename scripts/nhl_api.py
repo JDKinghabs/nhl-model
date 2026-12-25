@@ -75,7 +75,9 @@ def get_all_rows(url, params, sort_by, page_size=PAGE_SIZE):
     """
     import json
     rows, start, total = [], 0, None
-    sort = json.dumps([{"property": name, "direction": "ASC"} for name in sort_by])
+    # Since December 2026 the site is strict about wording: the sort must have no spaces in it, and a season must be asked for as
+    # "seasonId<=X and seasonId>=X", in that order. Anything else gets "Unsupported request".
+    sort = json.dumps([{"property": name, "direction": "ASC"} for name in sort_by], separators=(",", ":"))
     while total is None or start < total:
         raw = get_json(url, params={**params, "start": start, "limit": page_size, "sort": sort})
         if raw is None:
@@ -109,6 +111,10 @@ def get_json(url, params=None, tries=3, quiet_404=False):
             if response.status_code == 404:
                 if not quiet_404:
                     print(f"  Not found: {url}")
+                return None
+            if response.status_code == 400:            # the site does not accept the request itself: asking again will not help
+                print(f"  The NHL did not accept this request: {response.text[:200]}")
+                print(f"  {response.url}")
                 return None
             response.raise_for_status()
             return response.json()

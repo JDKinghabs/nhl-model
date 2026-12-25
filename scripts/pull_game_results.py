@@ -75,7 +75,7 @@ def download(report, season_id, game_type):
     params = {
         "isAggregate": "false",
         "isGame": "true",        # true = one row per team per GAME (the season tables used false)
-        "cayenneExp": f"gameTypeId={game_type} and seasonId={season_id}",
+        "cayenneExp": f"gameTypeId={game_type} and seasonId<={season_id} and seasonId>={season_id}",
     }
     # The site sends at most 100 rows per request, so this asks page by page until every row has arrived
     return nhl_api.get_all_rows(URL.format(report=report), params, sort_by=["gameId", "teamId"])
