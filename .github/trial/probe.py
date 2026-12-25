@@ -1,10 +1,16 @@
-import sys,time; sys.path.insert(0,"scripts")
-import nhl_api, pull_game_results as g, pull_team_season_reports as s, build_reference_tables as r
-def show(n,x): print(200 if x else 400,n,None if x is None else (len(x),sorted({v.get("seasonId") for v in x}, key=str)[:3]),flush=True)
-for rep in s.REPORTS: show("season "+rep,s.download(rep,20262027,2))
-for rep in g.REPORTS: show("games "+rep,g.download(rep,20262027,2))
-show("games 2005-06",g.download("summary",20052006,2)); show("playoff games 2025-26",g.download("summary",20252026,3))
-show("reference",r.get_regular_season_teams(20252026))
-t=time.time(); d=nhl_api.get_json("https://api-web.nhle.com/v1/gamecenter/2026020100/play-by-play"); print(200 if d else 400,"play-by-play events",len((d or {}).get("plays",[])))
-z=nhl_api.get_json("https://api-web.nhle.com/v1/edge/team-zone-time-details/6/20262027/2"); print(200 if z else 400,"zone time",list((z or {}).keys()))
-print(200,"pause now",nhl_api.PAUSE_SECONDS)
+import json, time, requests, itertools
+from urllib.parse import quote, quote_plus
+H={"User-Agent":"nhl-model-hobby-project (personal, non-commercial)"}
+B="https://api.nhle.com/stats/rest/en/team/summary"
+def ask(n,order,space,compact,game="false",season=20262027,sortcols=("teamId",)):
+    E="gameTypeId=2 and "+(f"seasonId<={season} and seasonId>={season}" if order=="<= first" else f"seasonId>={season} and seasonId<={season}")
+    s=[{"property":c,"direction":"ASC"} for c in sortcols]; S=json.dumps(s,separators=(",",":")) if compact else json.dumps(s)
+    f=quote_plus if space=="plus" else (lambda v:quote(v,safe=""))
+    u=B+"?"+"&".join(f"{a}={f(str(v))}" for a,v in dict(isAggregate="false",isGame=game,cayenneExp=E,start=0,limit=100,sort=S).items())
+    r=requests.get(u,headers=H,timeout=60); b=r.text
+    try: j=r.json(); b=f"total={j['total']} rows={len(j['data'])}" if "data" in j else b
+    except ValueError: pass
+    print(r.status_code,n,order,space,"compact" if compact else "spaced",b[:200],flush=True); time.sleep(1.5)
+for o,s,c in itertools.product(("<= first",">= first"),("%20","plus"),(True,False)): ask("season",o,s,c)
+for s,c in itertools.product(("%20","plus"),(True,False)): ask("games","<= first",s,c,"true",20262027,("gameId","teamId"))
+ask("games 2005","<= first","plus",False,"true",20052006,("gameId","teamId"))
