@@ -1,0 +1,10 @@
+name: NHL probe
+on: {push: {branches: [nhl-probe]}}
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests && python .github/trial/probe.py
