@@ -25,22 +25,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
 
       - name: Bring back the data from the last run
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data
           key: nhl-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: nhl-data-v1-
-
-      - name: Trial preflight
-        if: github.ref != 'refs/heads/main'
-        run: python .github/trial/preflight.py
 
       - name: Download new data and rebuild the pages
         id: update
@@ -48,7 +44,7 @@ jobs:
 
       - name: Keep the data for the next run
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: data
           key: nhl-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
