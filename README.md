@@ -55,9 +55,30 @@ python scripts/build_site.py
 
 Then commit and push the changed files in `docs/`. The pages show summary results only, never the raw data files.
 
-## Daily update (automatic)
+## Daily update (automatic, on GitHub)
 
-Every morning at 6:00 AM, Windows Task Scheduler runs `scripts/daily_update.py` on this computer. It refreshes
+Every morning a little after 5 AM Eastern (6 AM in summer), GitHub runs `scripts/cloud_update.py` on its own computers and
+publishes the site. No computer at home has to be on. The schedule is in `.github/workflows/daily-update.yml`.
+
+- **What it refreshes:** tonight's games with the matchup panels, the standings, the contender fit, and the "this season"
+  tables on the Breakouts, Zone time and chances, and Goaltending pages. It uses NHL data only.
+- **What it leaves alone:** the study text and tables on those pages, and the Red flags, Slow starters, Studies and About
+  pages. Those come from studies run on your own computer.
+- **5-on-5 ice time** is counted from the NHL's play-by-play, because the MoneyPuck files are not on GitHub. Per-60 numbers
+  can differ slightly from a run on a computer that has them.
+- **Safety rule.** If a step fails, or teams, seasons or games are missing, nothing is published and GitHub emails you.
+- **Did it work?** Actions tab > Daily update. Green means the live site was checked and shows the new version.
+- **Run it now:** Actions > Daily update > Run workflow.
+- **The data** is kept between runs in GitHub's cache, not in the project's files. If the cache is lost, the next run
+  downloads everything again, which takes a few hours.
+- **Start of a season:** it waits until every team has played 3 games before it publishes.
+
+## The older daily update (Windows)
+
+This is what ran before GitHub took over. Turn it off so that the two do not both publish:
+`powershell -ExecutionPolicy Bypass -File scripts\setup_daily_task.ps1 -Remove`. The notes below are kept in case you want it back.
+
+Every morning at 6:00 AM, Windows Task Scheduler ran `scripts/daily_update.py` on the home computer. It refreshes
 tonight's games and the standings, this season's game results, the contender fit and the Breakouts tables for
 this season (BER and BEI), the Zone time and chances tables, the matchup panels under tonight's games (with our own expected goals), rebuilds the pages, then commits the `docs/` folder and pushes it, which publishes the site. It takes a few
 minutes and needs nothing from you.
