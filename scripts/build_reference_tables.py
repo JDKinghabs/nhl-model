@@ -72,7 +72,7 @@ def current_start_year():
 # ----------------------------------------------------------------------------
 def get_regular_season_teams(season_id):
     """One row per team for the regular season (wins, points, goals ...)."""
-    params = {"isAggregate": "false", "isGame": "false", "cayenneExp": f"gameTypeId=2 and seasonId={season_id}"}
+    params = {"isAggregate": "false", "isGame": "false", "cayenneExp": f"gameTypeId=2 and seasonId>={season_id} and seasonId<={season_id}"}
     return nhl_api.get_all_rows(SUMMARY_URL, params, sort_by=["teamId"]) or []          # page by page: the site sends at most 100 rows a request
 
 

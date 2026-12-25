@@ -19,7 +19,29 @@ import requests
 HEADERS = {"User-Agent": "nhl-model-hobby-project (personal, non-commercial)"}
 PAUSE_SECONDS = 1.0          # minimum gap between requests
 
+MAX_PAUSE_SECONDS = 4.0      # ... which grows up to this if the NHL answers "too many requests"
+SLOW_DOWN_TRIES = 8          # how many "too many requests" answers in a row to sit out before giving up
+
 _last_request_time = 0.0     # remembers when we last asked, so we can wait the right amount
+
+
+def _polite_get(url, params):
+    """
+    One request, at least PAUSE_SECONDS after the previous one. If the NHL answers "too many requests" (429), wait as long
+    as it asks, slow down for the rest of the run, and ask again.
+    """
+    global _last_request_time, PAUSE_SECONDS
+    for attempt in range(1, SLOW_DOWN_TRIES + 1):
+        wait = PAUSE_SECONDS - (time.time() - _last_request_time)
+        if wait > 0:
+            time.sleep(wait)
+        _last_request_time = time.time()
+        response = requests.get(url, params=params, headers=HEADERS, timeout=60)
+        if response.status_code != 429 or attempt == SLOW_DOWN_TRIES:
+            return response
+        PAUSE_SECONDS = min(PAUSE_SECONDS + 0.5, MAX_PAUSE_SECONDS)
+        asked = response.headers.get("Retry-After", "")
+        time.sleep(min(int(asked), 300) + 1 if asked.isdigit() else 15 * attempt)
 
 
 def get_json_with_status(url, params=None, tries=3):
@@ -28,14 +50,9 @@ def get_json_with_status(url, params=None, tries=3):
     does not exist (not_found) from a connection problem (error: ...).
     Returns (data, status) where status is "ok", "not_found" or "error: <reason>".
     """
-    global _last_request_time
     for attempt in range(1, tries + 1):
-        wait = PAUSE_SECONDS - (time.time() - _last_request_time)
-        if wait > 0:
-            time.sleep(wait)
-        _last_request_time = time.time()
         try:
-            response = requests.get(url, params=params, headers=HEADERS, timeout=60)
+            response = _polite_get(url, params)
             if response.status_code == 404:
                 return None, "not_found"
             response.raise_for_status()
@@ -86,14 +103,9 @@ def get_json(url, params=None, tries=3, quiet_404=False):
     Download a web address that returns data and give it back as Python data.
     Returns None if it could not be fetched (and prints why).
     """
-    global _last_request_time
     for attempt in range(1, tries + 1):
-        wait = PAUSE_SECONDS - (time.time() - _last_request_time)
-        if wait > 0:
-            time.sleep(wait)
-        _last_request_time = time.time()
         try:
-            response = requests.get(url, params=params, headers=HEADERS, timeout=60)
+            response = _polite_get(url, params)
             if response.status_code == 404:
                 if not quiet_404:
                     print(f"  Not found: {url}")

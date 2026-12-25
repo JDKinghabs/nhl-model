@@ -4,7 +4,7 @@ permissions: {contents: read}
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q requests && python .github/trial/probe.py
+      - run: pip install -q -r requirements.txt && python .github/trial/probe.py
