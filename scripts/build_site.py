@@ -1016,16 +1016,36 @@ A slow start is a reason to check how far behind a team is and what pace it need
 
 
 # ---- Goaltending in context ------------------------------------------------
+def goaltending_now(standings):
+    """The part of the Goaltending page that changes every day."""
+    # The "Right now" list uses this site's own expected-goals model (updated daily) once it has been built; the history uses MoneyPuck's
+    own_xg = XG_FILE.exists()
+    right = read_sheet(XG_FILE if own_xg else GOAL_FILE, "Right now", header=1)
+    note = read_note(XG_FILE if own_xg else GOAL_FILE)
+    cols = [
+        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": lambda r: r["Label"]},
+        {"label": "Defense", "get": lambda r: r["Defense rank (1 = best)"], "kind": "num", "fmt": lambda x: str(int(x)), "first": "ascending",
+         "tip": "Rank in the league for defense (expected goals against per 60, 5v5): 1 = best"},
+        {"label": "Goalie", "get": lambda r: r["Goaltending rank (1 = best)"], "kind": "num", "fmt": lambda x: str(int(x)), "first": "ascending",
+         "tip": "Rank in the league for goaltending (goals saved above expected per 60): 1 = best"},
+        {"label": "GSAx", "get": lambda r: r["GSAx (goals)"], "kind": "num", "fmt": lambda x: f"{x:+.1f}",
+         "tip": "Goals saved above expected so far this season"},
+        {"label": "GA", "get": lambda r: r["Goals against"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Goals against"},
+        {"label": "xGA", "get": lambda r: r["Expected goals against"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "tip": "Expected goals against"},
+        {"label": "GP", "get": lambda r: r["Games played"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Games played"},
+    ]
+    return f"""<h2>Right now <span class="note">&middot; games through {esc(through_text(note))}</span></h2>
+<p class="note">Teams are labeled "both good", "goalie bailing out the defense", "defense let down by the goalie" or "both weak" by whether each part is above or below the league median.
+Early in a season these labels are noisy.{" This list uses this site's own expected-goals model, built from the NHL play-by-play and updated every morning; the history below uses MoneyPuck's." if own_xg else ""}</p>
+{team_table("goalie-table", right, cols, conference_map(standings), rank_tip="Rank on this list: by goaltending (goals saved above expected per 60), best first")}"""
+
+
 def goaltending_page(standings, built_text):
     v = read_sheet(GOAL_FILE, "Verdict")
     repeats = read_sheet(GOAL_FILE, "What repeats")
     follow = read_sheet(GOAL_FILE, "Labels after Jan 1")
     playoff = read_sheet(GOAL_FILE, "Playoff goaltending")
     hot = read_sheet(GOAL_FILE, "Hot goalies")
-    # The "Right now" list uses this site's own expected-goals model (updated daily) once it has been built; the history uses MoneyPuck's
-    own_xg = XG_FILE.exists()
-    right = read_sheet(XG_FILE if own_xg else GOAL_FILE, "Right now", header=1)
-    note = read_note(XG_FILE if own_xg else GOAL_FILE)
 
     repeat_rows = [[r["Statistic"], r["Better when"], f"{r['Repeats (before vs after Jan 1)']:.2f}", str(r["Carry-over (share of the gap still there)"])]
                    for _, r in repeats.iterrows()]
@@ -1048,27 +1068,12 @@ def goaltending_page(standings, built_text):
     hot_table = static_table(["Season", "Team", "Starter", "How the playoffs ended", "Playoff GSAx (goals)", "Regular-season goaltending rank"],
                              hot_rows, left=(0, 1, 2, 3))
 
-    cols = [
-        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": lambda r: r["Label"]},
-        {"label": "Defense", "get": lambda r: r["Defense rank (1 = best)"], "kind": "num", "fmt": lambda x: str(int(x)), "first": "ascending",
-         "tip": "Rank in the league for defense (expected goals against per 60, 5v5): 1 = best"},
-        {"label": "Goalie", "get": lambda r: r["Goaltending rank (1 = best)"], "kind": "num", "fmt": lambda x: str(int(x)), "first": "ascending",
-         "tip": "Rank in the league for goaltending (goals saved above expected per 60): 1 = best"},
-        {"label": "GSAx", "get": lambda r: r["GSAx (goals)"], "kind": "num", "fmt": lambda x: f"{x:+.1f}",
-         "tip": "Goals saved above expected so far this season"},
-        {"label": "GA", "get": lambda r: r["Goals against"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Goals against"},
-        {"label": "xGA", "get": lambda r: r["Expected goals against"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "tip": "Expected goals against"},
-        {"label": "GP", "get": lambda r: r["Games played"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Games played"},
-    ]
     about_html = about_this_page("Is a goalie bailing out a weak defense, or is a strong defense being let down by its goalie? And can anything foresee a hot playoff goalie?", f"""Goals against split into two parts with MoneyPuck's shot-quality data: <strong>defense</strong> (how many goals the shots allowed should produce:
 expected goals against per 60 minutes at 5-on-5) and <strong>goaltending</strong> (goals saved above expected, "GSAx"). 15 past seasons, 2009-10 on.
 Terms are explained on the <a href="about.html">About</a> page. {MONEYPUCK_NOTE}""")
     body = f"""
 <h1>Goaltending in context</h1>
-<h2>Right now <span class="note">&middot; games through {esc(through_text(note))}</span></h2>
-<p class="note">Teams are labeled "both good", "goalie bailing out the defense", "defense let down by the goalie" or "both weak" by whether each part is above or below the league median.
-Early in a season these labels are noisy.{" This list uses this site's own expected-goals model, built from the NHL play-by-play and updated every morning; the history below uses MoneyPuck's." if own_xg else ""}</p>
-{team_table("goalie-table", right, cols, conference_map(standings), rank_tip="Rank on this list: by goaltending (goals saved above expected per 60), best first")}
+{goaltending_now(standings)}
 
 <h2>What we found</h2>
 {verdict_list(v)}
@@ -1126,6 +1131,73 @@ BREAKOUT_STATS = [  # (name in the workbook, what it counts)
 
 def signed(value):
     return f"{float(value):+.2f}"
+
+
+def ber_columns():
+    own_col, battle_col = "Our own breakouts score (0 = league average)", "Breakout battle score (0 = league average)"
+    return [
+        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": lambda r: r["How the season ended"]},
+        {"label": "BER", "get": lambda r: r["BER"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
+         "tip": "Breakout efficiency rating: 100 x (controlled exits + half the safe clears) / breakout attempts that could be judged"},
+        {"label": "Ctrl", "get": lambda r: r["Controlled exits (share of judged attempts)"], "kind": "num", "fmt": lambda x: f"{x:.0%}",
+         "tip": "Controlled exits, as a share of the breakout attempts that could be judged"},
+        {"label": "Clear", "get": lambda r: r["Safe clears (share)"], "kind": "num", "fmt": lambda x: f"{x:.0%}", "tip": "Safe clears, as a share of the breakout attempts that could be judged"},
+        {"label": "Fail", "get": lambda r: r["Failed (share)"], "kind": "num", "fmt": lambda x: f"{x:.0%}", "first": "ascending",
+         "tip": "Failed breakouts, as a share of the attempts that could be judged (lower is better)"},
+        {"label": "Pinned", "get": lambda r: r["Pinned-in spells per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
+         "tip": "Pinned-in spells per 60 minutes of 5-on-5 (lower is better)"},
+        {"label": "Own", "get": lambda r: r[own_col], "kind": "num", "fmt": lambda x: f"{x:+.2f}",
+         "tip": "Own-breakouts recipe: steps above or below the league average (0 = average, +1 = a clearly good team)"},
+        {"label": "Battle", "get": lambda r: r[battle_col], "kind": "num", "fmt": lambda x: f"{x:+.2f}",
+         "tip": "Breakout-battle recipe: steps above or below the league average (0 = average, +1 = a clearly good team)"},
+        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage that season"},
+    ]
+
+
+def ber_now(standings):
+    """This season's BER table (written by build_breakout_now.py), or nothing if it has not been built."""
+    cols = ber_columns()
+    now_html = ""
+    if BREAKOUT_NOW_FILE.exists():
+        now = read_sheet(BREAKOUT_NOW_FILE, "Right now", header=1)
+        now_cols = [{**cols[0], "sub": lambda r: f"{int(r['Games'])} games"}] + cols[1:]
+        now_html = f"""
+<h2>This season: BER <span class="note">&middot; games through {esc(through_text(read_note(BREAKOUT_NOW_FILE)))}</span></h2>
+<p class="note">Sorted by BER. Teams have played {int(now['Games'].min())} to {int(now['Games'].max())} games, so these numbers are still noisy: a first impression, not a verdict.
+"Own" and "Battle" are the two recipes described below, each compared with the other teams this season (0 = league average).
+Click a heading to sort by another column, and hover over it for what it means.</p>
+{team_table("breakout-now", now, now_cols, conference_map(standings), rank_tip="Rank by BER this season")}
+"""
+    return now_html
+
+
+def bei_cols(sub):
+    giveaway_col, zone_col, trans_col = ("Own-zone giveaways per hour of own-zone time", "Share of even-strength time in own zone",
+                                         "Transition shot attempts per 60")
+    return [
+        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": sub},
+        {"label": "BEI", "get": lambda r: r["BEI"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
+         "tip": "Breakout efficiency index, 0 to 100: the three parts as league percentiles, weighted 45 / 30 / 25"},
+        {"label": "DZ GA/hr", "get": lambda r: r[giveaway_col], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
+         "tip": "Own-zone giveaways at 5-on-5 per hour of 5-on-5 time spent in the own zone (lower is better; 45% of BEI)"},
+        {"label": "Own zone", "get": lambda r: r[zone_col], "kind": "num", "fmt": lambda x: f"{x:.1%}", "first": "ascending",
+         "tip": "Share of even-strength time spent in the own zone, from NHL EDGE puck tracking (lower is better; 30% of BEI)"},
+        {"label": "Trans/60", "get": lambda r: r[trans_col], "kind": "num", "fmt": lambda x: f"{x:.2f}",
+         "tip": "Transition shot attempts per 60 minutes at 5-on-5 (higher is better; 25% of BEI)"},
+        {"label": "BER", "get": lambda r: r["BER"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "tip": "Breakout efficiency rating, for comparison"},
+        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
+    ]
+
+
+def bei_now(standings):
+    """This season's BEI table (written by build_breakout_bei.py)."""
+    table = read_sheet(BREAKOUT_BEI_FILE, "This season", header=1)
+    return f"""
+<h2>This season: BEI <span class="note">&middot; games through {esc(through_text(read_note(BREAKOUT_BEI_FILE, "This season")))}</span></h2>
+<p class="note">Sorted by BEI, the breakout efficiency index (version 1): own-zone giveaways, time spent in the own zone and transition shots, each as a league
+percentile, weighted 45 / 30 / 25. 100 would be best in the league at all three. Early in a season these numbers are noisy.</p>
+{team_table("bei-now", table, bei_cols(lambda r: f"{int(r['Games'])} games"), conference_map(standings), rank_tip="Rank by BEI this season")}
+"""
 
 
 def breakouts_page(standings, built_text):
@@ -1235,69 +1307,17 @@ def breakouts_page(standings, built_text):
     season = teams["Season"].max()
     latest = teams[teams["Season"] == season]
     share = latest[["Controlled exits (share of judged attempts)", "Safe clears (share)", "Failed (share)"]].mean()
-    own_col, battle_col = "Our own breakouts score (0 = league average)", "Breakout battle score (0 = league average)"
-    cols = [
-        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": lambda r: r["How the season ended"]},
-        {"label": "BER", "get": lambda r: r["BER"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
-         "tip": "Breakout efficiency rating: 100 x (controlled exits + half the safe clears) / breakout attempts that could be judged"},
-        {"label": "Ctrl", "get": lambda r: r["Controlled exits (share of judged attempts)"], "kind": "num", "fmt": lambda x: f"{x:.0%}",
-         "tip": "Controlled exits, as a share of the breakout attempts that could be judged"},
-        {"label": "Clear", "get": lambda r: r["Safe clears (share)"], "kind": "num", "fmt": lambda x: f"{x:.0%}", "tip": "Safe clears, as a share of the breakout attempts that could be judged"},
-        {"label": "Fail", "get": lambda r: r["Failed (share)"], "kind": "num", "fmt": lambda x: f"{x:.0%}", "first": "ascending",
-         "tip": "Failed breakouts, as a share of the attempts that could be judged (lower is better)"},
-        {"label": "Pinned", "get": lambda r: r["Pinned-in spells per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
-         "tip": "Pinned-in spells per 60 minutes of 5-on-5 (lower is better)"},
-        {"label": "Own", "get": lambda r: r[own_col], "kind": "num", "fmt": lambda x: f"{x:+.2f}",
-         "tip": "Own-breakouts recipe: steps above or below the league average (0 = average, +1 = a clearly good team)"},
-        {"label": "Battle", "get": lambda r: r[battle_col], "kind": "num", "fmt": lambda x: f"{x:+.2f}",
-         "tip": "Breakout-battle recipe: steps above or below the league average (0 = average, +1 = a clearly good team)"},
-        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage that season"},
-    ]
+    cols = ber_columns()
 
-    # --- this season so far (written by build_breakout_now.py), if it has been built ---
-    now_html = ""
-    if BREAKOUT_NOW_FILE.exists():
-        now = read_sheet(BREAKOUT_NOW_FILE, "Right now", header=1)
-        now_cols = [{**cols[0], "sub": lambda r: f"{int(r['Games'])} games"}] + cols[1:]
-        now_html = f"""
-<h2>This season: BER <span class="note">&middot; games through {esc(through_text(read_note(BREAKOUT_NOW_FILE)))}</span></h2>
-<p class="note">Sorted by BER. Teams have played {int(now['Games'].min())} to {int(now['Games'].max())} games, so these numbers are still noisy: a first impression, not a verdict.
-"Own" and "Battle" are the two recipes described below, each compared with the other teams this season (0 = league average).
-Click a heading to sort by another column, and hover over it for what it means.</p>
-{team_table("breakout-now", now, now_cols, conference_map(standings), rank_tip="Rank by BER this season")}
-"""
+    now_html = ber_now(standings)              # this season so far, if it has been built
 
     # --- BEI, the breakout efficiency index (written by build_breakout_bei.py), this season and last ---
     bei_now_html = bei_last_html = bei_explain_html = ""
     if BREAKOUT_BEI_FILE.exists():
-        bei_now = read_sheet(BREAKOUT_BEI_FILE, "This season", header=1)
         bei_last = read_sheet(BREAKOUT_BEI_FILE, "Last season", header=1)
         bei_test = read_sheet(BREAKOUT_BEI_FILE, "Test", header=1).set_index("Statistic")
         bei_last_season = str(read_note(BREAKOUT_BEI_FILE, "Last season")).replace("Season ", "")
-        giveaway_col, zone_col, trans_col = ("Own-zone giveaways per hour of own-zone time", "Share of even-strength time in own zone",
-                                             "Transition shot attempts per 60")
-
-        def bei_cols(sub):
-            return [
-                {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": sub},
-                {"label": "BEI", "get": lambda r: r["BEI"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
-                 "tip": "Breakout efficiency index, 0 to 100: the three parts as league percentiles, weighted 45 / 30 / 25"},
-                {"label": "DZ GA/hr", "get": lambda r: r[giveaway_col], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
-                 "tip": "Own-zone giveaways at 5-on-5 per hour of 5-on-5 time spent in the own zone (lower is better; 45% of BEI)"},
-                {"label": "Own zone", "get": lambda r: r[zone_col], "kind": "num", "fmt": lambda x: f"{x:.1%}", "first": "ascending",
-                 "tip": "Share of even-strength time spent in the own zone, from NHL EDGE puck tracking (lower is better; 30% of BEI)"},
-                {"label": "Trans/60", "get": lambda r: r[trans_col], "kind": "num", "fmt": lambda x: f"{x:.2f}",
-                 "tip": "Transition shot attempts per 60 minutes at 5-on-5 (higher is better; 25% of BEI)"},
-                {"label": "BER", "get": lambda r: r["BER"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "tip": "Breakout efficiency rating, for comparison"},
-                {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
-            ]
-
-        bei_now_html = f"""
-<h2>This season: BEI <span class="note">&middot; games through {esc(through_text(read_note(BREAKOUT_BEI_FILE, "This season")))}</span></h2>
-<p class="note">Sorted by BEI, the breakout efficiency index (version 1): own-zone giveaways, time spent in the own zone and transition shots, each as a league
-percentile, weighted 45 / 30 / 25. 100 would be best in the league at all three. Early in a season these numbers are noisy.</p>
-{team_table("bei-now", bei_now, bei_cols(lambda r: f"{int(r['Games'])} games"), conference_map(standings), rank_tip="Rank by BEI this season")}
-"""
+        bei_now_html = bei_now(standings)
         bei_last_html = f"""
 <h2>Last season: BEI <span class="note">&middot; {esc(bei_last_season)}</span></h2>
 <p class="note">Sorted by BEI. Click a heading to sort by another column, and hover over it for what it means.</p>
@@ -1419,9 +1439,37 @@ HOME_PLATE_SVG = """
 </svg>"""
 
 
+def zone_columns(sub):
+    return [
+        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": sub},
+        {"label": "OZ min", "get": lambda r: r["Offensive-zone minutes per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
+         "tip": "Minutes in the offensive zone per 60 minutes of 5-on-5 play (NHL EDGE tracking)"},
+        {"label": "Per 10 OZ", "get": lambda r: r["Chances per 10 offensive-zone minutes"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
+         "tip": "Scoring chances created per 10 minutes spent in the offensive zone: what the team does with its time there"},
+        {"label": "CF/60", "get": lambda r: r["Chances for per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "tip": "Scoring chances for per 60 minutes at 5-on-5"},
+        {"label": "DZ min", "get": lambda r: r["Own-zone minutes per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
+         "tip": "Minutes in its own zone per 60 minutes of 5-on-5 play (lower is better)"},
+        {"label": "Per 10 DZ", "get": lambda r: r["Chances against per 10 own-zone minutes"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
+         "tip": "Scoring chances allowed per 10 minutes spent in its own zone (lower is better)"},
+        {"label": "CA/60", "get": lambda r: r["Chances against per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
+         "tip": "Scoring chances against per 60 minutes at 5-on-5 (lower is better)"},
+        {"label": "Share", "get": lambda r: r["Chance share"], "kind": "num", "fmt": lambda x: f"{x:.1%}", "tip": "Chance share: chances for / (chances for + against)"},
+        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
+    ]
+
+
+def zone_now(standings):
+    """The part of the Zone time and chances page that changes every day."""
+    now = read_sheet(ZONE_FILE, "This season", header=1)
+    return f"""<h2>This season <span class="note">&middot; games through {esc(through_text(read_note(ZONE_FILE, "This season")))}</span></h2>
+<p class="note">Sorted by chance share. "OZ min" is minutes in the offensive zone per 60 minutes at 5-on-5, and "Per 10 OZ" is how many scoring chances the team creates
+for every 10 of those minutes; "DZ min" and "Per 10 DZ" are the same in its own zone. Teams have played {int(now['Games'].min())} to {int(now['Games'].max())} games,
+so these numbers are still noisy. Hover over a heading for what it means.</p>
+{team_table("zone-now", now, zone_columns(lambda r: f"{int(r['Games'])} games"), conference_map(standings), rank_tip="Rank by chance share this season")}"""
+
+
 def zone_chances_page(standings, built_text):
     v = read_sheet(ZONE_FILE, "Verdict")
-    now = read_sheet(ZONE_FILE, "This season", header=1)
     last = read_sheet(ZONE_FILE, "Last season", header=1)
     links = read_sheet(ZONE_FILE, "Goes with winning", header=1)
     tops = read_sheet(ZONE_FILE, "Top teams", header=1)
@@ -1430,24 +1478,6 @@ def zone_chances_page(standings, built_text):
     champs = read_sheet(ZONE_FILE, "Champions")
     est = read_sheet(ZONE_FILE, "Estimate check", header=1)
     last_label = str(read_note(ZONE_FILE, "Last season")).split(".")[0].replace("Season ", "")
-
-    def cols(sub):
-        return [
-            {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": sub},
-            {"label": "OZ min", "get": lambda r: r["Offensive-zone minutes per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
-             "tip": "Minutes in the offensive zone per 60 minutes of 5-on-5 play (NHL EDGE tracking)"},
-            {"label": "Per 10 OZ", "get": lambda r: r["Chances per 10 offensive-zone minutes"], "kind": "num", "fmt": lambda x: f"{x:.1f}",
-             "tip": "Scoring chances created per 10 minutes spent in the offensive zone: what the team does with its time there"},
-            {"label": "CF/60", "get": lambda r: r["Chances for per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "tip": "Scoring chances for per 60 minutes at 5-on-5"},
-            {"label": "DZ min", "get": lambda r: r["Own-zone minutes per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
-             "tip": "Minutes in its own zone per 60 minutes of 5-on-5 play (lower is better)"},
-            {"label": "Per 10 DZ", "get": lambda r: r["Chances against per 10 own-zone minutes"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
-             "tip": "Scoring chances allowed per 10 minutes spent in its own zone (lower is better)"},
-            {"label": "CA/60", "get": lambda r: r["Chances against per 60"], "kind": "num", "fmt": lambda x: f"{x:.1f}", "first": "ascending",
-             "tip": "Scoring chances against per 60 minutes at 5-on-5 (lower is better)"},
-            {"label": "Share", "get": lambda r: r["Chance share"], "kind": "num", "fmt": lambda x: f"{x:.1%}", "tip": "Chance share: chances for / (chances for + against)"},
-            {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
-        ]
 
     def pm(value, margin):
         return f"{float(value):+.2f} (+/-{float(margin):.2f})" if pd.notna(value) else "-"
@@ -1478,15 +1508,11 @@ from the play-by-play because they need game-by-game numbers. Terms are explaine
 
     body = f"""
 <h1>Zone time and chances</h1>
-<h2>This season <span class="note">&middot; games through {esc(through_text(read_note(ZONE_FILE, "This season")))}</span></h2>
-<p class="note">Sorted by chance share. "OZ min" is minutes in the offensive zone per 60 minutes at 5-on-5, and "Per 10 OZ" is how many scoring chances the team creates
-for every 10 of those minutes; "DZ min" and "Per 10 DZ" are the same in its own zone. Teams have played {int(now['Games'].min())} to {int(now['Games'].max())} games,
-so these numbers are still noisy. Hover over a heading for what it means.</p>
-{team_table("zone-now", now, cols(lambda r: f"{int(r['Games'])} games"), conference_map(standings), rank_tip="Rank by chance share this season")}
+{zone_now(standings)}
 
 <h2>Last season <span class="note">&middot; {esc(last_label)}</span></h2>
 <p class="note">Sorted by chance share. Click a heading to sort by another column.</p>
-{team_table("zone-last", last, cols(lambda r: r["How the season ended"]), conference_map(standings), rank_tip="Rank by chance share last season")}
+{team_table("zone-last", last, zone_columns(lambda r: r["How the season ended"]), conference_map(standings), rank_tip="Rank by chance share last season")}
 
 <h2>What we found</h2>
 {verdict_list(v, skip=("What was done",))}
@@ -1569,6 +1595,32 @@ The pages are estimates from past patterns, not predictions or betting advice.</
     return page("Studies - " + SITE_NAME, "studies", body, built_text)
 
 
+# ---- The daily refresh on GitHub -------------------------------------------
+def replace_section(page_html, start, end, new):
+    """Swap everything from the heading `start` up to the heading `end`. Each must be on the page exactly once."""
+    if page_html.count(start) != 1 or page_html.count(end) != 1 or page_html.index(start) > page_html.index(end):
+        raise ValueError(f"could not find the section between {start!r} and {end!r}")
+    return page_html[:page_html.index(start)] + new.strip() + "\n\n" + page_html[page_html.index(end):]
+
+
+def live_pages(schedule, standings, built_text):
+    """
+    The pages that change every day, built without the study workbooks (those stay on the computer that ran the studies).
+    Home and Contender fit are rebuilt completely. On the other three only the "this season" part is replaced: the study
+    text and tables around it stay exactly as they were published.
+    """
+    pages = {"index.html": home_page(schedule, standings, built_text),
+             "contender-fit.html": contender_page(read_contender(CONTENDER_FILE), standings, built_text)}
+    for name, start, end, section in [
+            ("goaltending.html", "<h2>Right now <span", "<h2>What we found</h2>", goaltending_now(standings)),
+            ("breakouts.html", "<h2>This season: BER <span", "<h2>Last season: BER <span", ber_now(standings).strip() + "\n\n\n" + bei_now(standings).strip()),
+            ("zone-chances.html", "<h2>This season <span", "<h2>Last season <span", zone_now(standings))]:
+        old = (SITE_FOLDER / name).read_text(encoding="utf-8")
+        new = replace_section(old, start, end, section)
+        pages[name] = re.sub(r"<p>Page built [^<]*</p>", lambda _: f"<p>{esc(built_text)}</p>", new)
+    return pages
+
+
 # ----------------------------------------------------------------------------
 # main() is where the script starts.
 # ----------------------------------------------------------------------------
@@ -1591,6 +1643,11 @@ def main():
     built_text = f"Page built {now:%b} {now.day}, {now:%Y} at {now.strftime('%I:%M %p').lstrip('0')} ET."
 
     SITE_FOLDER.mkdir(exist_ok=True)
+    if "--live-only" in sys.argv:                    # the daily run on GitHub
+        for name, content in live_pages(schedule, standings, built_text).items():
+            (SITE_FOLDER / name).write_text(content, encoding="utf-8", newline="\n")
+            print(f"Wrote docs/{name}  ({len(content):,} characters)")
+        return 0
     pages = {
         "index.html": home_page(schedule, standings, built_text),
         "about.html": about_page(built_text),

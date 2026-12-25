@@ -59,7 +59,7 @@ def download_report(report, season):
         "isGame": "false",       # false = one row per team for the whole season (true = one row per game)
         "start": 0,
         "limit": -1,             # -1 means "give me every row"
-        "cayenneExp": f"gameTypeId={GAME_TYPE} and seasonId={season}",
+        "cayenneExp": f"gameTypeId={GAME_TYPE} and seasonId<={season} and seasonId>={season}",
     }
     print(f"Downloading NHL team '{report}' report for {season_label(season)}...")
 

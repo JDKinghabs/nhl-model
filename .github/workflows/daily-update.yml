@@ -1,0 +1,78 @@
+# Refreshes the website every morning on GitHub's computers, so no computer at home has to be on.
+# The work is done by scripts/cloud_update.py. If anything looks wrong it stops, publishes nothing, and GitHub emails you.
+name: Daily update
+
+on:
+  schedule:
+    - cron: "17 10 * * *"        # 5:17 AM Eastern in winter, 6:17 AM in summer (GitHub can start it a little late)
+  workflow_dispatch:             # the "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write                # to save the new pages
+  pages: write                   # to ask GitHub Pages to publish them
+
+concurrency:
+  group: daily-update-${{ github.ref }}
+
+env:
+  TZ: America/New_York
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+
+      - name: Bring back the data from the last run
+        uses: actions/cache/restore@v5
+        with:
+          path: data
+          key: nhl-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nhl-data-v1-
+
+      - name: Download new data and rebuild the pages
+        id: update
+        run: python scripts/cloud_update.py
+
+      - name: Keep the data for the next run
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: data
+          key: nhl-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save the new pages
+        if: steps.update.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git commit -m "Daily update $(date +%F): standings, games, contender fit and breakouts"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
+
+      - name: Publish, and make sure the live site changed
+        if: steps.update.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stamp=$(grep -o 'Page built [^<]*' docs/index.html)
+          site="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "Could not ask for a build; waiting for the automatic one."
+          for attempt in $(seq 1 40); do
+            if curl -fsS "$site?check=$GITHUB_RUN_ID-$attempt" | grep -qF "$stamp"; then
+              echo "Live: $site  ($stamp)"; exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::The pages were saved but $site still shows the old version."
+          exit 1
