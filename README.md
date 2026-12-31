@@ -60,10 +60,12 @@ Then commit and push the changed files in `docs/`. The pages show summary result
 Every morning a little after 5 AM Eastern (6 AM in summer), GitHub runs `scripts/cloud_update.py` on its own computers and
 publishes the site. No computer at home has to be on. The schedule is in `.github/workflows/daily-update.yml`.
 
-- **What it refreshes:** tonight's games with the matchup panels, the standings, the contender fit, and the "this season"
-  tables on the Breakouts, Zone time and chances, and Goaltending pages. It uses NHL data only.
-- **What it leaves alone:** the study text and tables on those pages, and the Red flags, Slow starters, Studies and About
-  pages. Those come from studies run on your own computer.
+- **What it refreshes:** tonight's games with the matchup panels, the standings, the contender fit, the "this season"
+  tables on the Breakouts, Zone time and chances, and Goaltending pages, and the "Right now" lists on the Red flags and
+  Slow starters pages. It uses NHL data only.
+- **What it leaves alone:** the study text and tables on those pages, and the Studies and About pages. Those come from
+  studies run on your own computer. If the Red flags or Slow starters study fails on GitHub, that page keeps its previous
+  "Right now" list for the day and the rest of the site is still published.
 - **5-on-5 ice time** is counted from the NHL's play-by-play, because the MoneyPuck files are not on GitHub. Per-60 numbers
   can differ slightly from a run on a computer that has them.
 - **Safety rule.** If a step fails, or teams, seasons or games are missing, nothing is published and GitHub emails you.

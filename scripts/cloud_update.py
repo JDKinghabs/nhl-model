@@ -172,6 +172,19 @@ def check_pages():
             problems.append(f"docs/{name} has an empty number")
         if "the latest games" in text and name != "index.html":
             problems.append(f"docs/{name} does not say how recent it is")
+    # Red flags and Slow starters list only some teams (those in a spot / out of one), so check them by date and row count instead
+    for name, label in {"red-flags.html": "in a playoff spot", "slow-starters.html": "out of a playoff spot"}.items():
+        if not (PROJECT / "outputs" / name.replace("-", "_").replace(".html", ".xlsx")).exists():
+            continue                   # its study did not run today (see build()), so the page was left as it was
+        text = (DOCS / name).read_text(encoding="utf-8")
+        section = text[text.find("<h2>Right now <span"):text.find("<h2>What we found</h2>")]
+        teams = len(re.findall(r'<tr data-conf="(?:Eastern|Western)"', section))
+        if not 8 <= teams <= 24:
+            problems.append(f"docs/{name} lists {teams} teams {label}, expected about 16")
+        if re.search(r">\s*[+-]?(?:nan|None|NaT|inf)%?\s*<", section):
+            problems.append(f"docs/{name} has an empty number")
+        if "the latest games" in section:
+            problems.append(f"docs/{name} does not say how recent it is")
     return problems
 
 
@@ -209,6 +222,11 @@ def build():
     run("build_zone_now.py")
     run("build_xg.py")
     run("build_matchups.py")
+    for study in ("build_red_flags.py", "build_slow_starters.py"):   # only their "Right now" lists go on the site
+        try:
+            run(study)
+        except RuntimeError:           # a problem here must not hold back the other pages: that page just keeps yesterday's list
+            print(f"::warning::{study} failed, so its page keeps its previous 'Right now' list today.")
     run("build_site.py", "--live-only")
 
 

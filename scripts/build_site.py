@@ -834,13 +834,30 @@ def rate_text(count, total):
 
 
 # ---- Red flags -------------------------------------------------------------
+def red_flags_now(standings):
+    """The part of the Red flags page that changes every day: today's teams in a playoff spot, with their flags."""
+    right = read_sheet(RED_FILE, "Right now", header=1)
+    note = read_note(RED_FILE)
+    right["Flags"] = right["Flags"].fillna("No flags")
+    cols = [
+        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": lambda r: r["Flags"]},
+        {"label": "Flags", "get": lambda r: r["Number of flags"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Number of warning signs"},
+        {"label": "Cushion", "get": lambda r: r["Cushion above the cut line"], "kind": "num", "fmt": lambda x: f"{x:+.3f}",
+         "tip": "Points % above the weakest team that is in a playoff spot"},
+        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
+        {"label": "GP", "get": lambda r: r["Games played"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Games played"},
+        {"label": "Last 10", "get": lambda r: r["Last 10 (points)"], "kind": "text", "tip": "Points won in the last 10 games"},
+    ]
+    return f"""<h2>Right now <span class="note">&middot; teams in a playoff spot, games through {esc(through_text(note))}</span></h2>
+<p class="note">Sorted by number of flags, then by how thin the cushion is. Early in a season (about 20 games) flags are noisy.</p>
+{team_table("flags-table", right, cols, conference_map(standings), rank_tip="Rank on this list: most flags first, then the thinnest cushion")}"""
+
+
 def red_flags_page(standings, built_text):
     v = read_sheet(RED_FILE, "Verdict")
     flags = read_sheet(RED_FILE, "The flags")
     by_flag = read_sheet(RED_FILE, "Flag by flag")
     stacking = read_sheet(RED_FILE, "Stacking")
-    right = read_sheet(RED_FILE, "Right now", header=1)
-    note = read_note(RED_FILE)
 
     flag_rows = []
     for name in flags["Flag"]:
@@ -863,23 +880,11 @@ def red_flags_page(standings, built_text):
     stack_table = static_table(["Flags a team had", "Missed at Thanksgiving", "Missed at Jan 1", "Missed at the deadline"], stack_rows)
 
     definitions = "".join(f"<dt>{esc(r['Flag'])}</dt><dd>{esc(r['What it means'])}</dd>" for _, r in flags.iterrows())
-    right["Flags"] = right["Flags"].fillna("None")
-    cols = [
-        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending", "sub": lambda r: r["Flags"]},
-        {"label": "Flags", "get": lambda r: r["Number of flags"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Number of warning signs"},
-        {"label": "Cushion", "get": lambda r: r["Cushion above the cut line"], "kind": "num", "fmt": lambda x: f"{x:+.3f}",
-         "tip": "Points % above the weakest team that is in a playoff spot"},
-        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
-        {"label": "GP", "get": lambda r: r["Games played"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Games played"},
-        {"label": "Last 10", "get": lambda r: r["Last 10 (points)"], "kind": "text", "tip": "Points won in the last 10 games"},
-    ]
     about_html = about_this_page("Being in a playoff spot is not the same as being safe. Do warning signs make a team that is \"in\" more likely to miss?", f"""Six warning signs, checked on teams that were in a playoff spot at Thanksgiving, Jan 1 or the trade deadline in 15 past seasons
 (2009-10 on). A flag is a reason to look closer, not a prediction. Terms such as cushion, PDO and AUC are explained on the <a href="about.html">About</a> page.""")
     body = f"""
 <h1>Red flags</h1>
-<h2>Right now <span class="note">&middot; teams in a playoff spot, games through {esc(through_text(note))}</span></h2>
-<p class="note">Sorted by number of flags, then by how thin the cushion is. Early in a season (about 20 games) flags are noisy.</p>
-{team_table("flags-table", right, cols, conference_map(standings), rank_tip="Rank on this list: most flags first, then the thinnest cushion")}
+{red_flags_now(standings)}
 
 <h2>What we found</h2>
 {verdict_list(v)}
@@ -918,6 +923,30 @@ BAND_LABEL = {
 }
 
 
+def slow_starters_now(standings):
+    """The part of the Slow starters page that changes every day: today's teams out of a playoff spot, with their signs."""
+    right = read_sheet(SLOW_FILE, "Right now", header=1)
+    note = read_note(SLOW_FILE)
+    right["Signs"] = right["Signs"].fillna("No signs")
+    history_col = [c for c in right.columns if c.startswith("Teams that far behind")][0]
+    history_at = re.search(r"behind at (.+?) \(history\)", history_col)
+    history_at = history_at.group(1) if history_at else "this point"
+    cols = [
+        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending",
+         "sub": lambda r: f"{r['How far behind'].capitalize()} (of teams this far behind at {history_at}, {r[history_col]}). {r['Signs']}"},
+        {"label": "Needs", "get": lambda r: r["Points % needed the rest of the way"], "kind": "num", "fmt": fmt_pct,
+         "tip": "Points % needed in the remaining games to reach the typical final cut line"},
+        {"label": "vs line", "get": lambda r: r["Points % vs the cut line (negative = below)"], "kind": "num", "fmt": lambda x: f"{x:+.3f}",
+         "tip": "Points % compared with the weakest team in a playoff spot (negative = below it)"},
+        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
+        {"label": "GP", "get": lambda r: r["Games played"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Games played"},
+        {"label": "Signs", "get": lambda r: r["Number of signs"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Number of signs of a coming recovery"},
+    ]
+    return f"""<h2>Right now <span class="note">&middot; teams out of a playoff spot, games through {esc(through_text(note))}</span></h2>
+<p class="note">"Needs" is the points % the team must earn in its remaining games to reach the typical final cut line. Early in a season the signs are noisy.</p>
+{team_table("slow-table", right, cols, conference_map(standings), rank_tip="Rank on this list: closest to a playoff spot first")}"""
+
+
 def slow_starters_page(standings, built_text):
     v = read_sheet(SLOW_FILE, "Verdict")
     rates = read_sheet(SLOW_FILE, "Recovery rates")
@@ -925,8 +954,6 @@ def slow_starters_page(standings, built_text):
     signs = read_sheet(SLOW_FILE, "The signs")
     by_sign = read_sheet(SLOW_FILE, "Sign by sign")
     who = read_sheet(SLOW_FILE, "Who recovered")
-    right = read_sheet(SLOW_FILE, "Right now", header=1)
-    note = read_note(SLOW_FILE)
 
     checkpoints = ["Nov 1", "Thanksgiving", "Jan 1", "Trade deadline"]
     rate_rows = []
@@ -960,28 +987,11 @@ def slow_starters_page(standings, built_text):
     final_table = static_table(["Season", "Team", "Points % at Thanksgiving", "Points % needed the rest of the way", "How the season ended"],
                                final_rows, left=(0, 1, 4))
 
-    right["Signs"] = right["Signs"].fillna("No signs")
-    history_col = [c for c in right.columns if c.startswith("Teams that far behind")][0]
-    history_at = re.search(r"behind at (.+?) \(history\)", history_col)
-    history_at = history_at.group(1) if history_at else "this point"
-    cols = [
-        {"label": "Team", "get": lambda r: r["Team"], "kind": "text", "first": "ascending",
-         "sub": lambda r: f"{r['How far behind'].capitalize()} (of teams this far behind at {history_at}, {r[history_col]}). {r['Signs']}"},
-        {"label": "Needs", "get": lambda r: r["Points % needed the rest of the way"], "kind": "num", "fmt": fmt_pct,
-         "tip": "Points % needed in the remaining games to reach the typical final cut line"},
-        {"label": "vs line", "get": lambda r: r["Points % vs the cut line (negative = below)"], "kind": "num", "fmt": lambda x: f"{x:+.3f}",
-         "tip": "Points % compared with the weakest team in a playoff spot (negative = below it)"},
-        {"label": "P%", "get": lambda r: r["Points %"], "kind": "num", "fmt": fmt_pct, "tip": "Points percentage"},
-        {"label": "GP", "get": lambda r: r["Games played"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Games played"},
-        {"label": "Signs", "get": lambda r: r["Number of signs"], "kind": "num", "fmt": lambda x: str(int(x)), "tip": "Number of signs of a coming recovery"},
-    ]
     about_html = about_this_page("A team out of a playoff spot at Thanksgiving: how often does it recover, what does it take, and is there any sign of which ones will?", f"""Teams that were out of a playoff spot at Nov 1, Thanksgiving, Jan 1 or the trade deadline in 15 past seasons (2009-10 on).
 A slow start is a reason to check how far behind a team is and what pace it needs, not a prediction. Terms such as cut line and AUC are explained on the <a href="about.html">About</a> page.""")
     body = f"""
 <h1>Slow starters</h1>
-<h2>Right now <span class="note">&middot; teams out of a playoff spot, games through {esc(through_text(note))}</span></h2>
-<p class="note">"Needs" is the points % the team must earn in its remaining games to reach the typical final cut line. Early in a season the signs are noisy.</p>
-{team_table("slow-table", right, cols, conference_map(standings), rank_tip="Rank on this list: closest to a playoff spot first")}
+{slow_starters_now(standings)}
 
 <h2>What we found</h2>
 {verdict_list(v)}
@@ -1606,15 +1616,19 @@ def replace_section(page_html, start, end, new):
 def live_pages(schedule, standings, built_text):
     """
     The pages that change every day, built without the study workbooks (those stay on the computer that ran the studies).
-    Home and Contender fit are rebuilt completely. On the other three only the "this season" part is replaced: the study
-    text and tables around it stay exactly as they were published.
+    Home and Contender fit are rebuilt completely. On the other pages only the "this season" / "Right now" part is replaced:
+    the study text and tables around it stay exactly as they were published.
     """
     pages = {"index.html": home_page(schedule, standings, built_text),
              "contender-fit.html": contender_page(read_contender(CONTENDER_FILE), standings, built_text)}
     for name, start, end, section in [
             ("goaltending.html", "<h2>Right now <span", "<h2>What we found</h2>", goaltending_now(standings)),
             ("breakouts.html", "<h2>This season: BER <span", "<h2>Last season: BER <span", ber_now(standings).strip() + "\n\n\n" + bei_now(standings).strip()),
-            ("zone-chances.html", "<h2>This season <span", "<h2>Last season <span", zone_now(standings))]:
+            ("zone-chances.html", "<h2>This season <span", "<h2>Last season <span", zone_now(standings)),
+            ("red-flags.html", "<h2>Right now <span", "<h2>What we found</h2>", red_flags_now(standings) if RED_FILE.exists() else None),
+            ("slow-starters.html", "<h2>Right now <span", "<h2>What we found</h2>", slow_starters_now(standings) if SLOW_FILE.exists() else None)]:
+        if section is None:            # that study did not run today, so its page stays as it is
+            continue
         old = (SITE_FOLDER / name).read_text(encoding="utf-8")
         new = replace_section(old, start, end, section)
         pages[name] = re.sub(r"<p>Page built [^<]*</p>", lambda _: f"<p>{esc(built_text)}</p>", new)
