@@ -59,6 +59,8 @@ Then commit and push the changed files in `docs/`. The pages show summary result
 
 Every morning a little after 5 AM Eastern (6 AM in summer), GitHub runs `scripts/cloud_update.py` on its own computers and
 publishes the site. No computer at home has to be on. The schedule is in `.github/workflows/daily-update.yml`.
+GitHub treats these times as "best effort" and can start a run hours late or skip it, so a backup run is scheduled for
+9:17 AM Eastern (10:17 AM in summer). On days both run, the site is simply rebuilt twice.
 
 - **What it refreshes:** tonight's games with the matchup panels, the standings, the contender fit, the "this season"
   tables on the Breakouts, Zone time and chances, and Goaltending pages, and the "Right now" lists on the Red flags and

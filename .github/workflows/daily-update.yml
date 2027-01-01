@@ -4,7 +4,8 @@ name: Daily update
 
 on:
   schedule:
-    - cron: "17 10 * * *"        # 5:17 AM Eastern in winter, 6:17 AM in summer (GitHub can start it a little late)
+    - cron: "17 10 * * *"        # 5:17 AM Eastern in winter, 6:17 AM in summer (GitHub can start it hours late, or skip it)
+    - cron: "17 14 * * *"        # backup: 9:17 AM Eastern in winter, 10:17 AM in summer, in case the early run is late or skipped
   workflow_dispatch:             # the "Run workflow" button on the Actions tab
 
 permissions:
